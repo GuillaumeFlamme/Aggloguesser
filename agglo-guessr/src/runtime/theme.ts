@@ -5,7 +5,7 @@
 // Palette de couleurs utilisée partout : interface, marqueurs de la carte et image de score partagée.
 export const COLORS = {
   main: '#346fa5', // couleur principale : boutons "Jouer" et "Deviner", score, points gagnés, encart du builder
-  dark: '#014380', // bleu-vert foncé : titres, textes de la vignette, début du dégradé de l'image de score
+  dark: '#014380', // bleu foncé : titres, textes de la vignette, haut de l'image de score (dégradé vers la couleur principale)
   ink: '#12303a', // couleur du texte principal
   muted: '#36525c', // couleur du texte secondaire (descriptions, aides)
   mutedLight: '#5b7680', // couleur du texte discret (petits libellés)
@@ -13,7 +13,12 @@ export const COLORS = {
   softRow: '#f1f7f5', // fond d'une ligne sur deux du récapitulatif des manches
   white: '#ffffff', // blanc : fond des fenêtres et texte sur fond coloré
   gold: '#ffd166', // doré : score et points sur l'image de score partagée
-  gradientEnd: '#014380', // fin du dégradé de fond de l'image de score partagée
+  pageBg: '#eef3f9', // fond bleu très pâle de l'image de score partagée
+  track: '#d9e5f1', // fond clair des jauges (anneau et barres) de l'image de score partagée
+  timerFill: '#3b9cff', // bleu vif de l'anneau du chronomètre qui se remplit
+  timerBg: 'rgba(1, 40, 80, 0.88)', // fond bleu nuit du chronomètre rond
+  bonusFrom: '#076fe5', // bleu du début du dégradé de la fenêtre d'annonce de la manche bonus
+  bonusTo: '#014380', // bleu foncé de la fin du dégradé de la fenêtre d'annonce de la manche bonus
   danger: '#b42318', // texte rouge des messages d'erreur
   dangerBg: '#fee4e2', // fond rose des messages d'erreur
   overlay: 'rgba(8, 28, 36, 0.58)', // voile sombre derrière la photo en grand et les écrans d'accueil et de fin
