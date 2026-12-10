@@ -356,10 +356,7 @@ export async function buildScoreCard (results: RoundResult[], total: number, max
     ctx.drawImage(logo, Math.round((W - lw) / 2), 44, lw, lh) // dessine le logo seul, centré
     subtitleY = 44 + lh + 56 // sous-titre sous le logo
   } else {
-    // Sans logo (image non renseignée ou illisible), on garde le titre écrit pour ne pas laisser un trou
-    const titleSize = fitFontSize(ctx, t('title'), 800, 104, W - MARGIN * 2) // police du titre, réduite si le titre est long
-    ctx.fillText(t('title'), W / 2, 226) // titre
-    subtitleY = 226 + Math.round(titleSize * 0.1) + 48 // sous-titre sous le titre
+    subtitleY = 150 // sans logo : pas de titre écrit, le sous-titre monte un peu
   }
 
   // 3. Sous-titre centré
