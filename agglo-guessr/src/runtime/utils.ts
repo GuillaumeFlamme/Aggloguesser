@@ -2,7 +2,7 @@
 // Rien ici ne dépend de l'affichage du jeu.
 
 import { COLORS, FONT_FAMILY } from './theme' // couleurs et police partagées
-import { TEXTS } from './textes' // textes affichés
+import { type Translate } from './textes' // fonction qui donne les textes (modifiables dans les réglages)
 
 // Description d'une manche (un lieu à deviner).
 export interface Round {
@@ -17,17 +17,110 @@ export interface Round {
   /** Vrai point en WGS84 : x = longitude, y = latitude (le service reprojette depuis le Lambert 93) */
   x: number // longitude du vrai lieu
   y: number // latitude du vrai lieu
+  /** true pour la manche bonus (photo floue qui se défloute) */
+  bonus?: boolean // vrai seulement pour la dernière manche, s'il y en a une
 }
 
 // Résultat d'une manche jouée.
 export interface RoundResult {
-  /** Distance entre le pari et le vrai point, en mètres */
-  distance: number // distance en mètres
+  /** Distance entre le pari et le vrai point, en mètres (null si le temps est écoulé sans point posé) */
+  distance: number | null // distance en mètres
   score: number // points gagnés sur la manche
+  timedOut: boolean // true si la manche s'est terminée parce que le temps était écoulé
+  /** true pour la manche bonus */
+  isBonus?: boolean // vrai seulement pour la manche bonus
+  /** Points de bonus de défloutage (manche bonus seulement), en plus du score classique */
+  bonus?: number // points de bonus
 }
 
 // Score maximum d'une manche (5 manches donnent donc 25 000 points au maximum).
 export const MAX_ROUND_SCORE = 5000
+
+// Pixelisation de la photo de la manche bonus : liste de paliers, du plus pixelisé au plus net.
+// Chaque palier = nombre de gros pixels sur le plus grand côté de la photo (1 = un seul pixel géant, 4 = 4 pixels, 8...).
+// La liste est réglable dans le panneau du widget (Manche bonus > Paliers de pixelisation).
+export const DEFAULT_PIXEL_STEPS = '1, 4, 8, 16, 32, 64, 128, 256' // valeur par défaut
+
+// Transforme le texte des réglages ("1, 4, 8, 16") en liste de nombres triés, sans doublons.
+export function parsePixelSteps (text: string | undefined): number[] {
+  const nums = String(text ?? '').split(/[^0-9]+/) // sépare sur tout ce qui n'est pas un chiffre
+    .map((x) => parseInt(x, 10)) // en nombres
+    .filter((n) => Number.isFinite(n) && n >= 1) // au moins 1 pixel
+    .map((n) => Math.min(n, 4000)) // plafond raisonnable
+  const unique = Array.from(new Set(nums)).sort((x, y) => x - y).slice(0, 64) // sans doublon, du plus gros pixel au plus fin, 64 paliers max
+  return unique.length > 0 ? unique : parsePixelSteps(DEFAULT_PIXEL_STEPS) // liste vide : valeurs par défaut
+}
+
+// Palier affiché selon l'avancement (0 = premier palier, juste avant 1 = dernier palier). Le temps est réparti à égalité entre les paliers.
+export function bonusCells (progress: number, steps: number[]): number {
+  const p = Math.max(0, Math.min(1, progress)) // avancement borné entre 0 et 1
+  const i = Math.min(steps.length - 1, Math.floor(p * steps.length)) // numéro du palier
+  return steps[i] // nombre de gros pixels sur le plus grand côté
+}
+
+// Dessine la photo pixelisée sur un canvas. progress : 0 = premier palier, 1 = photo nette.
+// Le canvas doit avoir la taille réelle d'affichage : ainsi le navigateur ne le redimensionne pas (sinon les carrés deviennent flous).
+export function drawPixelated (img: HTMLImageElement, canvas: HTMLCanvasElement, progress: number, steps: number[]): void {
+  const ctx = canvas.getContext('2d') // outil de dessin
+  if (!ctx) return // navigateur sans dessin : on abandonne
+  const W = canvas.width // largeur du canvas
+  const H = canvas.height // hauteur du canvas
+  if (progress >= 1) { // fin : photo d'origine, lissée
+    ctx.imageSmoothingEnabled = true
+    ctx.imageSmoothingQuality = 'high'
+    ctx.drawImage(img, 0, 0, W, H)
+    return
+  }
+  const cells = bonusCells(progress, steps) // nombre de gros pixels sur le plus grand côté
+  const longSide = Math.max(W, H) // plus grand côté
+  const cw = Math.max(1, Math.round(W * cells / longSide)) // gros pixels en largeur
+  const ch = Math.max(1, Math.round(H * cells / longSide)) // gros pixels en hauteur
+
+  // Réduction par paliers (moitié par moitié) : donne la vraie couleur moyenne de chaque gros pixel
+  let source: CanvasImageSource = img // image de départ
+  let sw = img.naturalWidth // largeur actuelle de la source
+  let sh = img.naturalHeight // hauteur actuelle de la source
+  while (sw / 2 > cw && sh / 2 > ch) { // tant qu'on peut encore diviser par deux
+    const step = document.createElement('canvas') // canvas intermédiaire
+    step.width = Math.round(sw / 2)
+    step.height = Math.round(sh / 2)
+    const sctx = step.getContext('2d')
+    if (sctx) {
+      sctx.imageSmoothingEnabled = true
+      sctx.imageSmoothingQuality = 'high'
+      sctx.drawImage(source, 0, 0, step.width, step.height) // version réduite
+    }
+    source = step
+    sw = step.width
+    sh = step.height
+  }
+  const small = document.createElement('canvas') // minuscule image : un point par gros pixel
+  small.width = cw
+  small.height = ch
+  const smctx = small.getContext('2d')
+  if (smctx) {
+    smctx.imageSmoothingEnabled = true
+    smctx.imageSmoothingQuality = 'high'
+    smctx.drawImage(source, 0, 0, cw, ch) // réduction finale
+  }
+
+  ctx.imageSmoothingEnabled = false // pas de lissage : on garde des carrés nets
+  ctx.drawImage(small, 0, 0, cw, ch, 0, 0, W, H) // agrandit chaque point en carré
+}
+
+// Points d'une manche, bonus compris.
+export function roundTotal (r: RoundResult): number {
+  return r.score + (r.bonus ?? 0) // score classique + bonus éventuel
+}
+
+// Points de bonus de la manche bonus : plus la photo était encore floue au moment du pari, plus le bonus est grand.
+// Le bonus est aussi proportionnel à la précision du pari (un point au hasard ne rapporte pas de bonus).
+// progress : avancement du défloutage (0 = très flou, 1 = net). maxBonus : bonus maximum réglé dans le panneau.
+export function computeBonus (progress: number, score: number, maxBonus: number): number {
+  const clarity = Math.max(0, Math.min(1, progress)) // avancement borné entre 0 et 1
+  const accuracy = Math.max(0, Math.min(1, score / MAX_ROUND_SCORE)) // précision du pari entre 0 et 1
+  return Math.round(maxBonus * (1 - clarity) * accuracy) // bonus final arrondi
+}
 
 /** Rejette la promesse si elle ne répond pas dans le délai (évite un chargement infini). */
 export function withTimeout<T> (promise: Promise<T>, ms: number, message: string): Promise<T> {
@@ -93,10 +186,17 @@ export function computeScore (distance: number, perfect: number, max: number): n
   return Math.round(MAX_ROUND_SCORE * (1 - t) * (1 - t)) // le score baisse de plus en plus vite (carré)
 }
 
-// Met une distance en mètres sous forme lisible : "850 m" ou "1,3 km".
-export function formatDistance (meters: number): string {
+// Met une distance en mètres sous forme lisible : "850 m" ou "1,3 km". Sans distance (temps écoulé), renvoie un tiret.
+export function formatDistance (meters: number | null): string {
+  if (meters === null) return '—' // pas de point posé : pas de distance
   if (meters < 1000) return `${Math.round(meters).toLocaleString('fr-FR')} m` // moins d'un kilomètre : en mètres
   return `${(meters / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} km` // sinon en kilomètres avec une décimale
+}
+
+// Met un nombre de secondes sous forme de chronomètre : 75 donne "1:15".
+export function formatTime (seconds: number): string {
+  const s = Math.max(0, Math.round(seconds)) // jamais négatif
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` // minutes, deux points, secondes sur deux chiffres
 }
 
 // Met un nombre sous forme française avec séparateur de milliers : "12 500".
@@ -105,12 +205,12 @@ export function formatPoints (n: number): string {
 }
 
 // Choisit le message de félicitations selon le pourcentage du score maximum.
-export function finalMessage (total: number, maxTotal: number): string {
+export function finalMessage (total: number, maxTotal: number, t: Translate): string {
   const ratio = maxTotal > 0 ? total / maxTotal : 0 // part du score maximum obtenue (de 0 à 1)
-  if (ratio >= 0.8) return TEXTS.finalMessages.great // 80 pour cent ou plus
-  if (ratio >= 0.5) return TEXTS.finalMessages.good // de 50 à 79 pour cent
-  if (ratio >= 0.25) return TEXTS.finalMessages.ok // de 25 à 49 pour cent
-  return TEXTS.finalMessages.low // moins de 25 pour cent
+  if (ratio >= 0.8) return t('finalGreat') // 80 pour cent ou plus
+  if (ratio >= 0.5) return t('finalGood') // de 50 à 79 pour cent
+  if (ratio >= 0.25) return t('finalOk') // de 25 à 49 pour cent
+  return t('finalLow') // moins de 25 pour cent
 }
 
 // ---------------------------------------------------------------
@@ -160,18 +260,36 @@ export async function prepareImages (url: string): Promise<{ photoUrl: string, t
   }
 }
 
+// Charge le logo pour l'image de score. Essaie d'abord de télécharger le fichier (le plus fiable, même avec des adresses de type blob ou data),
+// puis le chargement classique. Renvoie null si le logo est illisible.
+async function loadLogo (url: string): Promise<HTMLImageElement | null> {
+  try {
+    const resp = await fetch(url) // télécharge le fichier du logo
+    if (resp.ok) {
+      const blob = await resp.blob() // contenu du fichier
+      const objectUrl = URL.createObjectURL(blob) // adresse locale (aucun problème d'accès pour le dessin)
+      try { return await loadImage(objectUrl) } catch (e) { /* on essaie la méthode suivante */ }
+    }
+  } catch (e) { /* téléchargement refusé : on essaie la méthode suivante */ }
+  try { return await loadImage(url) } catch (e) { return null } // méthode classique, sinon pas de logo
+}
+
 // ---------------------------------------------------------------
-// IMAGE DE SCORE À PARTAGER (format 1080 x 1400 pixels)
+// IMAGE DE SCORE À PARTAGER (format 1080 x 1350 pixels, ratio 4:5)
+// Composition : fond dégradé bleu, grand logo centré (sans titre écrit), carte du score,
+// une ligne par manche (distance et points), puis message de félicitations.
+// Les couleurs viennent de theme.ts, les textes de textes.ts.
 // ---------------------------------------------------------------
 
 // Trace un rectangle aux coins arrondis (r est le rayon des coins).
 function roundedRect (ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
+  const rr = Math.min(r, w / 2, h / 2) // le rayon ne dépasse jamais la moitié du côté
   ctx.beginPath() // commence un nouveau tracé
-  ctx.moveTo(x + r, y) // départ en haut à gauche, après le coin
-  ctx.arcTo(x + w, y, x + w, y + h, r) // côté haut puis coin haut droit
-  ctx.arcTo(x + w, y + h, x, y + h, r) // côté droit puis coin bas droit
-  ctx.arcTo(x, y + h, x, y, r) // côté bas puis coin bas gauche
-  ctx.arcTo(x, y, x + w, y, r) // côté gauche puis coin haut gauche
+  ctx.moveTo(x + rr, y) // départ en haut à gauche, après le coin
+  ctx.arcTo(x + w, y, x + w, y + h, rr) // côté haut puis coin haut droit
+  ctx.arcTo(x + w, y + h, x, y + h, rr) // côté droit puis coin bas droit
+  ctx.arcTo(x, y + h, x, y, rr) // côté bas puis coin bas gauche
+  ctx.arcTo(x, y, x + w, y, rr) // côté gauche puis coin haut gauche
   ctx.closePath() // ferme le tracé
 }
 
@@ -193,83 +311,120 @@ function wrapText (ctx: CanvasRenderingContext2D, text: string, maxWidth: number
   return lines // renvoie toutes les lignes
 }
 
-/** Fabrique une image "carte de score" (PNG) prête à être partagée. */
-export function buildScoreCard (results: RoundResult[], total: number, maxTotal: number): Promise<Blob> {
+// Réduit la taille de police jusqu'à ce que le texte tienne dans la largeur donnée, et renvoie cette taille.
+function fitFontSize (ctx: CanvasRenderingContext2D, text: string, weight: number, size: number, maxWidth: number): number {
+  let s = size // taille de départ
+  ctx.font = `${weight} ${s}px ${FONT_FAMILY}` // applique la police
+  while (ctx.measureText(text).width > maxWidth && s > 24) { // tant que le texte déborde (et que la police reste lisible)
+    s -= 4 // on réduit un peu
+    ctx.font = `${weight} ${s}px ${FONT_FAMILY}` // applique la nouvelle taille
+  }
+  return s // taille retenue
+}
+
+/** Fabrique une image "carte de score" (PNG) prête à être partagée. logoUrl est optionnel (image du réglage). */
+export async function buildScoreCard (results: RoundResult[], total: number, maxTotal: number, t: Translate, logoUrl: string = ''): Promise<Blob> {
   const W = 1080 // largeur de l'image en pixels
-  const H = 1400 // hauteur de l'image en pixels
+  const H = 1350 // hauteur de l'image en pixels
+  const MARGIN = 90 // marge gauche et droite
   const canvas = document.createElement('canvas') // zone de dessin invisible
   canvas.width = W // applique la largeur
   canvas.height = H // applique la hauteur
   const ctx = canvas.getContext('2d') // outil de dessin
-  if (!ctx) return Promise.reject(new Error('Canvas indisponible')) // navigateur sans dessin : on abandonne
+  if (!ctx) throw new Error('Canvas indisponible') // navigateur sans dessin : on abandonne
 
-  // Fond en dégradé diagonal
-  const bg = ctx.createLinearGradient(0, 0, W, H) // dégradé du coin haut gauche au coin bas droit
-  bg.addColorStop(0, COLORS.dark) // couleur de départ
-  bg.addColorStop(1, COLORS.gradientEnd) // couleur d'arrivée
-  ctx.fillStyle = bg // utilise le dégradé comme remplissage
+  // Logo optionnel : s'il ne peut pas être lu, l'image est fabriquée sans lui
+  const logo = logoUrl ? await loadLogo(logoUrl) : null // image du logo, ou rien
+
+  // 1. Fond : dégradé vertical du bleu foncé (haut) vers le bleu principal (bas)
+  const bg = ctx.createLinearGradient(0, 0, 0, H) // dégradé de haut en bas
+  bg.addColorStop(0, COLORS.dark) // bleu foncé en haut
+  bg.addColorStop(1, COLORS.main) // bleu principal en bas
+  ctx.fillStyle = bg // utilise le dégradé
   ctx.fillRect(0, 0, W, H) // remplit toute l'image
 
-  ctx.textAlign = 'center' // texte centré par défaut
-  ctx.fillStyle = COLORS.white // texte blanc par défaut
+  // 2. Logo centré en haut, grand, sans fond ni bordure (il remplace le titre écrit)
+  ctx.textAlign = 'center' // texte centré
+  ctx.fillStyle = COLORS.white // texte blanc
+  let subtitleY = 284 // position du sous-titre
+  if (logo) {
+    const lw0 = logo.naturalWidth || 300 // largeur d'origine (300 si le logo est un SVG sans taille)
+    const lh0 = logo.naturalHeight || 100 // hauteur d'origine
+    const k = Math.min(620 / lw0, 220 / lh0) // facteur d'agrandissement ou de réduction (620 de large et 220 de haut au maximum)
+    const lw = Math.round(lw0 * k) // largeur du logo
+    const lh = Math.round(lh0 * k) // hauteur du logo
+    ctx.drawImage(logo, Math.round((W - lw) / 2), 44, lw, lh) // dessine le logo seul, centré
+    subtitleY = 44 + lh + 56 // sous-titre sous le logo
+  } else {
+    subtitleY = 150 // sans logo : pas de titre écrit, le sous-titre monte un peu
+  }
 
-  // Titre et sous-titre
-  ctx.font = `800 100px ${FONT_FAMILY}` // police du titre : très grasse, 100 pixels
-  ctx.fillText(TEXTS.title, W / 2, 170) // titre au centre, à 170 pixels du haut
-  ctx.font = `400 40px ${FONT_FAMILY}` // police du sous-titre : normale, 40 pixels
-  ctx.globalAlpha = 0.85 // légère transparence du sous-titre
-  ctx.fillText(TEXTS.cardSubtitle, W / 2, 230) // sous-titre sous le titre
+  // 3. Sous-titre centré
+  ctx.fillStyle = COLORS.white // texte blanc
+  ctx.font = `400 40px ${FONT_FAMILY}` // police du sous-titre
+  ctx.globalAlpha = 0.9 // légère transparence du sous-titre
+  ctx.fillText(t('cardSubtitle'), W / 2, subtitleY) // sous-titre sous le logo
   ctx.globalAlpha = 1 // retour à l'opacité normale
 
-  // Panneau du score total
-  ctx.fillStyle = 'rgba(255,255,255,0.14)' // blanc très transparent pour le panneau
-  roundedRect(ctx, 90, 290, W - 180, 400, 36) // panneau de 400 pixels de haut aux coins arrondis
-  ctx.fill() // remplit le panneau
+  // 4. Carte du score (blanc transparent)
+  const CARD_Y = 330 // haut de la carte
+  const CARD_H = 350 // hauteur de la carte
+  ctx.fillStyle = 'rgba(255,255,255,0.16)' // blanc transparent
+  roundedRect(ctx, MARGIN, CARD_Y, W - MARGIN * 2, CARD_H, 40) // forme de la carte
+  ctx.fill() // remplit la carte
   ctx.fillStyle = COLORS.white // texte blanc
-  ctx.font = `500 48px ${FONT_FAMILY}` // police du libellé "Mon score"
-  ctx.fillText(TEXTS.myScore, W / 2, 370) // libellé en haut du panneau
-  ctx.fillStyle = COLORS.gold // score en doré
-  ctx.font = `800 190px ${FONT_FAMILY}` // police du score : très grande
-  ctx.fillText(total.toLocaleString('fr-FR'), W / 2, 550) // score total au centre du panneau
+  ctx.font = `500 46px ${FONT_FAMILY}` // police du libellé
+  ctx.fillText(t('myScore'), W / 2, CARD_Y + 76) // "Mon score"
+  const scoreText = total.toLocaleString('fr-FR') // score total formaté
+  fitFontSize(ctx, scoreText, 800, 170, W - MARGIN * 2 - 80) // police du score, réduite si besoin
+  ctx.fillStyle = COLORS.gold // score doré
+  ctx.fillText(scoreText, W / 2, CARD_Y + 236) // score total
   ctx.fillStyle = COLORS.white // texte blanc
-  ctx.font = `400 44px ${FONT_FAMILY}` // police du maximum possible
-  ctx.fillText(TEXTS.outOf(maxTotal.toLocaleString('fr-FR')), W / 2, 625) // "sur 25 000 points"
+  ctx.font = `400 40px ${FONT_FAMILY}` // police du maximum possible
+  ctx.globalAlpha = 0.9 // légère transparence
+  ctx.fillText(t('outOf', { max: maxTotal.toLocaleString('fr-FR') }), W / 2, CARD_Y + 310) // "sur 25 000 points"
+  ctx.globalAlpha = 1 // retour à l'opacité normale
 
-  // Détail des manches : une ligne par manche
-  const rowH = Math.min(100, 440 / Math.max(results.length, 1)) // hauteur d'une ligne (réduite s'il y a beaucoup de manches)
-  let y = 740 // position verticale de la première ligne
+  // 5. Une ligne par manche : libellé, distance au centre, points en doré
+  const LIST_Y = CARD_Y + CARD_H + 38 // haut de la liste
+  const LIST_BOTTOM = 1160 // bas de la zone de la liste
+  const rowH = Math.min(88, (LIST_BOTTOM - LIST_Y) / Math.max(results.length, 1)) // hauteur d'une ligne (réduite s'il y a beaucoup de manches)
+  const boxH = rowH - 12 // hauteur du rectangle de la ligne
+  const base = Math.round(boxH * 0.19) // décalage de la ligne de base du texte sous le milieu de la ligne
+  const fs = boxH < 70 ? 34 : 38 // police des lignes, un peu plus petite quand il y en a six
+  let y = LIST_Y // position verticale de la ligne en cours
   results.forEach((r, i) => { // pour chaque manche jouée
-    ctx.fillStyle = 'rgba(255,255,255,0.12)' // fond de ligne légèrement transparent
-    roundedRect(ctx, 90, y, W - 180, rowH - 14, 22) // rectangle arrondi de la ligne
-    ctx.fill() // remplit le fond de ligne
-    const baseline = y + (rowH - 14) / 2 + 15 // hauteur du texte : au milieu de la ligne
+    const mid = y + boxH / 2 // milieu vertical de la ligne
+    ctx.fillStyle = 'rgba(255,255,255,0.16)' // blanc transparent
+    roundedRect(ctx, MARGIN, y, W - MARGIN * 2, boxH, 26) // rectangle arrondi
+    ctx.fill() // remplit la ligne
     ctx.fillStyle = COLORS.white // texte blanc
-    ctx.font = `600 38px ${FONT_FAMILY}` // police du numéro de manche
-    ctx.textAlign = 'left' // numéro aligné à gauche
-    ctx.fillText(TEXTS.roundRecap(i + 1), 130, baseline) // "Manche 1"
+    ctx.textAlign = 'left' // libellé aligné à gauche
+    ctx.font = `700 ${fs}px ${FONT_FAMILY}` // police du libellé
+    ctx.fillText(r.isBonus ? t('bonusRecap') : t('roundRecap', { index: i + 1 }), MARGIN + 34, mid + base) // "Manche 1" (ou "Bonus")
     ctx.textAlign = 'center' // distance centrée
-    ctx.font = `400 38px ${FONT_FAMILY}` // police de la distance
-    ctx.fillText(formatDistance(r.distance), W / 2 + 40, baseline) // distance de la manche
+    ctx.font = `400 ${fs}px ${FONT_FAMILY}` // police de la distance
+    ctx.fillText(formatDistance(r.distance), W / 2 + 20, mid + base) // distance de la manche
     ctx.textAlign = 'right' // points alignés à droite
-    ctx.fillStyle = COLORS.gold // points en doré
-    ctx.font = `700 38px ${FONT_FAMILY}` // police des points
-    ctx.fillText(`${r.score.toLocaleString('fr-FR')} ${TEXTS.pointsSuffix}`, W - 130, baseline) // points de la manche
+    ctx.fillStyle = COLORS.gold // points dorés
+    ctx.font = `800 ${fs}px ${FONT_FAMILY}` // police des points
+    ctx.fillText(`${roundTotal(r).toLocaleString('fr-FR')} ${t('pointsSuffix')}`, W - MARGIN - 34, mid + base) // points de la manche
     y += rowH // descend à la ligne suivante
   })
 
-  // Message de félicitations en bas
+  // 6. Message de félicitations en bas
   ctx.textAlign = 'center' // texte centré
   ctx.fillStyle = COLORS.white // texte blanc
-  ctx.font = `700 46px ${FONT_FAMILY}` // police du titre "Bravo"
-  ctx.fillText(TEXTS.finalTitle, W / 2, 1250) // "Bravo !"
-  ctx.font = `400 34px ${FONT_FAMILY}` // police du message
-  ctx.globalAlpha = 0.9 // légère transparence du message
-  wrapText(ctx, finalMessage(total, maxTotal), W - 200).slice(0, 2).forEach((line, i) => { // au plus deux lignes
-    ctx.fillText(line, W / 2, 1300 + i * 44) // chaque ligne 44 pixels sous la précédente
+  ctx.font = `800 56px ${FONT_FAMILY}` // police du titre "Bravo"
+  ctx.fillText(t('finalTitle'), W / 2, 1222) // "Bravo !"
+  ctx.font = `400 38px ${FONT_FAMILY}` // police du message
+  ctx.globalAlpha = 0.9 // légère transparence
+  wrapText(ctx, finalMessage(total, maxTotal, t), W - 200).slice(0, 2).forEach((line, i) => { // au plus deux lignes
+    ctx.fillText(line, W / 2, 1282 + i * 46) // chaque ligne 46 pixels sous la précédente
   })
   ctx.globalAlpha = 1 // retour à l'opacité normale
 
-  return new Promise<Blob>((resolve, reject) => { // convertit le dessin en fichier PNG
+  return await new Promise<Blob>((resolve, reject) => { // convertit le dessin en fichier PNG
     canvas.toBlob((blob) => {
       if (blob) resolve(blob) // fichier créé : on le renvoie
       else reject(new Error('Impossible de créer l’image')) // échec de la conversion
