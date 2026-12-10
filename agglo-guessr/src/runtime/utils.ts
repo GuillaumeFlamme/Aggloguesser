@@ -346,17 +346,18 @@ export async function buildScoreCard (results: RoundResult[], total: number, max
   // 2. Logo centré en haut, grand, sans fond ni bordure (il remplace le titre écrit)
   ctx.textAlign = 'center' // texte centré
   ctx.fillStyle = COLORS.white // texte blanc
+  const CARD_Y = 346 // haut de la carte du score (déclaré ici car le sous-titre se centre par rapport à elle)
   let subtitleY = 284 // position du sous-titre
   if (logo) {
     const lw0 = logo.naturalWidth || 300 // largeur d'origine (300 si le logo est un SVG sans taille)
     const lh0 = logo.naturalHeight || 100 // hauteur d'origine
-    const k = Math.min(620 / lw0, 220 / lh0) // facteur d'agrandissement ou de réduction (620 de large et 220 de haut au maximum)
+    const k = Math.min(620 / lw0, 200 / lh0) // facteur d'agrandissement ou de réduction (620 de large et 200 de haut au maximum)
     const lw = Math.round(lw0 * k) // largeur du logo
     const lh = Math.round(lh0 * k) // hauteur du logo
-    ctx.drawImage(logo, Math.round((W - lw) / 2), 44, lw, lh) // dessine le logo seul, centré
-    subtitleY = 44 + lh + 56 // sous-titre sous le logo
+    ctx.drawImage(logo, Math.round((W - lw) / 2), 36, lw, lh) // dessine le logo seul, centré
+    subtitleY = Math.round((36 + lh + CARD_Y) / 2) + 14 // sous-titre centré verticalement entre le bas du logo et le haut de la carte
   } else {
-    subtitleY = 150 // sans logo : pas de titre écrit, le sous-titre monte un peu
+    subtitleY = Math.round((40 + CARD_Y) / 2) + 14 // sans logo : sous-titre centré entre le haut de l'image et la carte
   }
 
   // 3. Sous-titre centré
@@ -367,8 +368,7 @@ export async function buildScoreCard (results: RoundResult[], total: number, max
   ctx.globalAlpha = 1 // retour à l'opacité normale
 
   // 4. Carte du score (blanc transparent)
-  const CARD_Y = 330 // haut de la carte
-  const CARD_H = 350 // hauteur de la carte
+  const CARD_H = 340 // hauteur de la carte
   ctx.fillStyle = 'rgba(255,255,255,0.16)' // blanc transparent
   roundedRect(ctx, MARGIN, CARD_Y, W - MARGIN * 2, CARD_H, 40) // forme de la carte
   ctx.fill() // remplit la carte
