@@ -322,8 +322,12 @@ System.register(["jimu-core","jimu-arcgis"],(function(e,t){var a={},n={};return{
   /* Image du coin haut gauche pendant la partie (choisie dans les réglages du widget) */
   .ag-corner {
     position: absolute; /* positionnée dans le conteneur général */
-    top: 12px; /* distance du haut */
-    left: 12px; /* distance du bord gauche */
+    top: 0; /* colle en haut */
+    left: 0; /* colle au bord gauche */
+    padding: 8px 14px; /* marge bleue autour de l'image */
+    background: #014380; /* fond bleu derriere l'image (logo PNG transparent) */
+    border-radius: 0 0 16px 0; /* coin arrondi en bas a droite */
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3); /* leger relief sur la carte */
     pointer-events: none; /* les clics traversent l'image pour atteindre la carte */
   }
   .ag-corner img {
@@ -332,7 +336,6 @@ System.register(["jimu-core","jimu-arcgis"],(function(e,t){var a={},n={};return{
     max-width: 180px; /* largeur maximale de l'image */
     width: auto; /* largeur proportionnelle */
     object-fit: contain; /* l'image entière reste visible */
-    filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.35)); /* léger relief, sans bande blanche */
   }
 
   /* Photo en grand */
@@ -564,7 +567,9 @@ System.register(["jimu-core","jimu-arcgis"],(function(e,t){var a={},n={};return{
     }
     .ag-corner {
       top: 52px; /* image du coin sous le bandeau (pour ne pas le chevaucher sur un petit écran) */
-      left: 8px; /* image du coin plus près du bord */
+      left: 0; /* colle au bord gauche */
+      padding: 5px 10px; /* marge bleue plus petite */
+      border-radius: 0 12px 12px 0; /* arrondi a droite */
     }
     .ag-corner img {
       height: 36px; /* image du coin plus petite */

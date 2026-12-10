@@ -328,8 +328,12 @@ export const styles = css`
   /* Image du coin haut gauche pendant la partie (choisie dans les réglages du widget) */
   .ag-corner {
     position: absolute; /* positionnée dans le conteneur général */
-    top: 12px; /* distance du haut */
-    left: 12px; /* distance du bord gauche */
+    top: 0; /* collé en haut */
+    left: 0; /* collé au bord gauche */
+    padding: 8px 14px; /* marge bleue autour de l'image */
+    background: #014380; /* fond bleu derrière l'image (le logo PNG est transparent) */
+    border-radius: 0 0 16px 0; /* coin arrondi en bas à droite seulement */
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3); /* léger relief sur la carte */
     pointer-events: none; /* les clics traversent l'image pour atteindre la carte */
   }
   .ag-corner img {
@@ -338,7 +342,6 @@ export const styles = css`
     max-width: 180px; /* largeur maximale de l'image */
     width: auto; /* largeur proportionnelle */
     object-fit: contain; /* l'image entière reste visible */
-    filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.35)); /* léger relief pour rester lisible sur la carte, sans bande blanche */
   }
 
   /* Photo en grand */
@@ -570,7 +573,9 @@ export const styles = css`
     }
     .ag-corner {
       top: 52px; /* image du coin sous le bandeau (pour ne pas le chevaucher sur un petit écran) */
-      left: 8px; /* image du coin plus près du bord */
+      left: 0; /* collé au bord gauche */
+      padding: 5px 10px; /* marge bleue plus petite */
+      border-radius: 0 12px 12px 0; /* arrondi à droite (le bloc n'est plus dans le coin) */
     }
     .ag-corner img {
       height: 36px; /* image du coin plus petite */
