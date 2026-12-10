@@ -1,11 +1,11 @@
 {
   "name": "agglo-guessr",
-  "label": "GéoAgglo",
+  "label": "AgglOguessr",
   "type": "widget",
   "version": "1.2.0",
   "exbVersion": "1.14.0",
   "author": "",
-  "description": "GéoAgglo, le jeu de l'agglomération montargoise : devinez où la photo a été prise.",
+  "description": "GeoGuessr de l'agglomération montargoise : devinez où la photo a été prise.",
   "copyright": "",
   "license": "",
   "properties": {},
