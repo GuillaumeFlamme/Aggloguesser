@@ -4,7 +4,7 @@ Jeu de géolocalisation de l'agglomération montargoise. Un seul widget, à pose
 
 ## Installation
 
-1. Copiez le dossier `geo-agglo` dans `client/your-extensions/widgets/` de votre Experience Builder Developer Edition.
+1. Copiez le dossier `agglo-guessr` dans `client/your-extensions/widgets/` de votre Experience Builder Developer Edition.
 2. Dans `manifest.json`, mettez dans `exbVersion` la version de votre Experience Builder.
 3. Lancez `npm start` dans `client`, puis rechargez le builder.
 4. Ajoutez le widget GéoAgglo dans votre expérience. Il peut être placé n'importe où et réduit au minimum : en Aperçu ou publié, son cadre laisse passer les clics vers la carte.
